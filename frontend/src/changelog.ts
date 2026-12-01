@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.3.1",
+    date: "2026-12-01",
+    changes: [
+      "A bank transaction you move to another month now stays there. Before, the next bank sync could put back the bank's date and send it back to unassigned.",
+      "The Assigned and Deleted transaction tabs no longer show a count; New and Pending still do.",
+    ],
+  },
+  {
     version: "0.3.0",
     date: "2026-11-26",
     changes: [
