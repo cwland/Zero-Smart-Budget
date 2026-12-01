@@ -98,11 +98,20 @@ type Row = typeof transactions.$inferSelect;
 async function updateRow(db: Db, row: Row, t: PlaidTx, newPlaidId: string) {
   const amountCents = cents(t.amount);
   const type = typeOf(t);
+  // A date moved here on purpose (it no longer matches what the bank said) is kept; only the
+  // bank's own date is updated. Rows from before bank_date existed count as not moved.
+  const bankDate = row.bankDate ?? row.date;
+  const date = row.date !== bankDate ? row.date : t.date;
   const same =
-    row.plaidTransactionId === newPlaidId && row.plaidAccountId === t.account_id && row.amountCents === amountCents && row.type === type && row.date === t.date && row.pending === t.pending;
+    row.plaidTransactionId === newPlaidId &&
+    row.plaidAccountId === t.account_id &&
+    row.amountCents === amountCents &&
+    row.type === type &&
+    bankDate === t.date &&
+    row.pending === t.pending;
   if (same) return false;
   const splits = await db.select().from(transactionSplits).where(eq(transactionSplits.transactionId, row.id));
-  const sameMonth = row.date.slice(0, 7) === t.date.slice(0, 7);
+  const sameMonth = row.date.slice(0, 7) === date.slice(0, 7);
   if (splits.length) {
     if (type !== row.type || !sameMonth) {
       // Assigned to items in another month or of the other kind: send it back to unassigned
@@ -114,7 +123,7 @@ async function updateRow(db: Db, row: Row, t: PlaidTx, newPlaidId: string) {
   }
   await db
     .update(transactions)
-    .set({ plaidTransactionId: newPlaidId, plaidAccountId: t.account_id, amountCents, type, date: t.date, pending: t.pending })
+    .set({ plaidTransactionId: newPlaidId, plaidAccountId: t.account_id, amountCents, type, date, bankDate: t.date, pending: t.pending })
     .where(eq(transactions.id, row.id));
   return true;
 }
@@ -150,6 +159,7 @@ export async function syncItem(db: Db, plaid: PlaidService, item: typeof plaidIt
         .insert(transactions)
         .values({
           date: t.date,
+          bankDate: t.date,
           merchant,
           merchantKey: normalizeMerchant(merchant),
           amountCents: cents(t.amount),

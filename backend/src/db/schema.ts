@@ -205,6 +205,9 @@ export const transactions = pgTable(
     plaidTransactionId: text("plaid_transaction_id").unique(),
     plaidAccountId: text("plaid_account_id"),
     pending: boolean("pending").notNull().default(false), // not posted at the bank yet
+    // The date the bank last reported. When it differs from `date`, the date was moved here on
+    // purpose (e.g. a paycheck that lands Nov 21 budgeted in December), so syncs leave it alone.
+    bankDate: date("bank_date", { mode: "string" }),
     // Deleted transactions wait in the Deleted tab and can be restored. Their budget assignment is
     // set aside here (so budgets, funds and suggestions stop counting them) and put back on restore.
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

@@ -151,6 +151,37 @@ describe("importing bank transactions", () => {
     expect(n2.splits).toEqual([]);
   });
 
+  // A paycheck that lands Nov 21 but is budgeted as December's first paycheck
+  async function paycheckMovedToDecember() {
+    const dec = (await t.api("POST", "/api/months/2026/12", { mode: "blank" })).body;
+    const pay1 = (await t.api("POST", `/api/months/${dec.id}/income`, { name: "Paycheck 1", plannedCents: 250000 })).body;
+    pages = [{ added: [tx("pay", -2500, "2026-11-21", { name: "PAYROLL ACME", pending: true })] }];
+    await sync();
+    const [row] = await list();
+    const saved = await t.api("PUT", `/api/transactions/${row.id}`, { date: "2026-12-01", merchant: row.merchant, amountCents: 250000, type: "income", splits: [{ incomeItemId: pay1.id, amountCents: 250000 }] });
+    expect(saved.status).toBe(200);
+    return { row, pay1 };
+  }
+
+  it("a date you moved to another month stays moved, with its item, when the bank sends it again", async () => {
+    const { row, pay1 } = await paycheckMovedToDecember();
+    pages = [{ modified: [tx("pay", -2500, "2026-11-21", { name: "PAYROLL ACME" })] }]; // e.g. pending flag changes
+    await sync();
+    const [after] = await list();
+    expect(after).toMatchObject({ id: row.id, date: "2026-12-01", pending: false });
+    expect(after.splits).toEqual([expect.objectContaining({ incomeItemId: pay1.id, amountCents: 250000 })]);
+  });
+
+  it("a moved date also stays when the pending deposit posts (and a new amount still comes through)", async () => {
+    const { row, pay1 } = await paycheckMovedToDecember();
+    pages = [{ added: [tx("pay-posted", -2510, "2026-11-22", { name: "PAYROLL ACME", pending_transaction_id: "pay" })], removed: ["pay"] }];
+    await sync();
+    const after = await list();
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ id: row.id, date: "2026-12-01", amountCents: 251000, pending: false, plaidTransactionId: "pay-posted" });
+    expect(after[0].splits).toEqual([expect.objectContaining({ incomeItemId: pay1.id, amountCents: 251000 })]);
+  });
+
   it("removed: a pending charge that dropped off is deleted", async () => {
     pages = [{ added: [tx("auth", 1, "2026-10-03", { pending: true })] }];
     await sync();
