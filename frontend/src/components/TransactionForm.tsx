@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { api, type Budget, type MonthResponse, type Suggestion, type Transaction, type TransactionInput } from "../api";
 import { MONTH_NAMES, defaultDateFor } from "../dates";
-import { centsToInput, formatCents, parseMoney } from "../money";
+import { amountInput, centsToInput, formatCents, parseMoney } from "../money";
 import { ChevronDown, ChevronUp, CloseIcon, Trash } from "./Icons";
 import { useLockBodyScroll } from "../scrollLock";
 import { moveTarget } from "./monthSwitch";
@@ -344,21 +344,24 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
               ))}
             </div>
 
-            <input
-              autoFocus={!existing}
-              inputMode="decimal"
-              aria-label="Amount"
-              placeholder="$0.00"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              onFocus={(e) => {
-                const c = parseMoney(amount);
-                if (c) setAmount(centsToInput(c));
-                requestAnimationFrame(() => e.target.select());
-              }}
-              onBlur={() => setAmount((a) => pretty(a))}
-              className={`${box} tabular`}
-            />
+            <label className="block font-bold">
+              Amount
+              <input
+                autoFocus={!existing}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="$0.00"
+                value={amount}
+                onChange={(e) => setAmount(amountInput(e.target.value))}
+                onFocus={(e) => {
+                  const c = parseMoney(amount);
+                  if (c) setAmount(centsToInput(c));
+                  requestAnimationFrame(() => e.target.select());
+                }}
+                onBlur={() => setAmount((a) => pretty(a))}
+                className={`${box} tabular mt-2 font-normal`}
+              />
+            </label>
 
             <div className="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-3">
               <input type="date" aria-label="Date" value={date} onChange={(e) => setDate(e.target.value)} className={box} required />
@@ -521,9 +524,10 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
                       <input
                         inputMode="decimal"
                         aria-label={`Amount for ${nameOf(p.target)}`}
+                        autoComplete="off"
                         placeholder="$0.00"
                         value={p.amount}
-                        onChange={(e) => setPicks((all) => all.map((x) => (x.key === p.key ? { ...x, amount: e.target.value } : x)))}
+                        onChange={(e) => setPicks((all) => all.map((x) => (x.key === p.key ? { ...x, amount: amountInput(e.target.value) } : x)))}
                         className="tabular w-32 shrink-0 rounded-lg border border-muted/60 bg-white px-3 py-2 text-right outline-none focus:border-action focus:ring-2 focus:ring-action/15"
                       />
                       <button type="button" aria-label={`Remove ${nameOf(p.target)}`} onClick={() => togglePick(p.target)} className="rounded p-1 text-muted hover:text-error">

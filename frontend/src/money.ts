@@ -24,6 +24,13 @@ export function centsToInput(cents: number) {
   return negative ? `-${text}` : text;
 }
 
+// What an amount box keeps as you type or paste: digits and one decimal point, at most two
+// digits after it. "Transfer From Checking" -> "", "$1,234.567" -> "1234.56"
+export function amountInput(text: string) {
+  const [whole, ...rest] = text.replace(/[^\d.]/g, "").split(".");
+  return rest.length ? `${whole}.${rest.join("").slice(0, 2)}` : whole;
+}
+
 // Parse what the user typed. Accepts "$1,234.5", "12", ".99". Returns null if invalid.
 // Uses string math (not floats) so cents never drift.
 export function parseMoney(input: string): number | null {

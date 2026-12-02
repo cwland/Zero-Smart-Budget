@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type FundEntry } from "../api";
 import { MONTH_NAMES } from "../dates";
-import { formatCents, parseMoney } from "../money";
+import { amountInput, formatCents, parseMoney } from "../money";
 import { Trash } from "./Icons";
 
 const today = () => {
@@ -72,7 +72,7 @@ export function AdjustmentForm({ fundId, onDone, onCancel }: { fundId: number; o
       <div className="grid grid-cols-2 gap-2">
         <label className="text-sm font-medium text-subtle">
           Amount
-          <input autoFocus aria-label="Adjustment amount" inputMode="decimal" placeholder="$0.00" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${field} tabular`} />
+          <input autoFocus aria-label="Adjustment amount" inputMode="decimal" autoComplete="off" placeholder="$0.00" value={amount} onChange={(e) => setAmount(amountInput(e.target.value))} className={`${field} tabular`} />
         </label>
         <label className="text-sm font-medium text-subtle">
           Date
