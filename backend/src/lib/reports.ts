@@ -39,7 +39,7 @@ export async function reportData(db: Db, from: YM, to: YM) {
     .innerJoin(lineItems, eq(transactionSplits.lineItemId, lineItems.id))
     .innerJoin(categoryGroups, eq(lineItems.groupId, categoryGroups.id))
     .innerJoin(budgetMonths, eq(categoryGroups.monthId, budgetMonths.id))
-    .where(and(inRange, isNull(transactions.deletedAt), eq(lineItems.isTransfer, false)))
+    .where(and(inRange, isNull(transactions.deletedAt), eq(transactions.pending, false), eq(lineItems.isTransfer, false)))
     .groupBy(budgetMonths.year, budgetMonths.month, categoryGroups.name, lineItems.name)
     .orderBy(asc(budgetMonths.year), asc(budgetMonths.month));
 
@@ -89,7 +89,7 @@ export async function reportData(db: Db, from: YM, to: YM) {
     })
     .from(transactionSplits)
     .innerJoin(transactions, eq(transactionSplits.transactionId, transactions.id))
-    .where(and(sql`${transactionSplits.lineItemId} is not null`, notTransferSplit, isNull(transactions.deletedAt), sql`${transactions.date} between ${first} and ${last}`))
+    .where(and(sql`${transactionSplits.lineItemId} is not null`, notTransferSplit, isNull(transactions.deletedAt), eq(transactions.pending, false), sql`${transactions.date} between ${first} and ${last}`))
     .groupBy(merchantKey)
     .having(sql`sum(case when ${transactions.type} = 'income' then -${transactionSplits.amountCents} else ${transactionSplits.amountCents} end) > 0`)
     .orderBy(sql`sum(case when ${transactions.type} = 'income' then -${transactionSplits.amountCents} else ${transactionSplits.amountCents} end) desc`)

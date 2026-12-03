@@ -272,7 +272,7 @@ async function weeklyContent(db: Db, now: Date): Promise<EmailContent> {
     })
     .from(transactionSplits)
     .innerJoin(transactions, eq(transactionSplits.transactionId, transactions.id))
-    .where(and(isNull(transactions.deletedAt), sql`${transactionSplits.lineItemId} is not null`, notTransferSplit, sql`${transactions.date} between ${isoDay(weekAgo)} and ${isoDay(now)}`))
+    .where(and(isNull(transactions.deletedAt), eq(transactions.pending, false), sql`${transactionSplits.lineItemId} is not null`, notTransferSplit, sql`${transactions.date} between ${isoDay(weekAgo)} and ${isoDay(now)}`))
     .groupBy(transactions.merchant);
   const merchants = rows.map((r) => ({ name: r.merchant, cents: Number(r.cents) })).filter((r) => r.cents > 0).sort((a, b) => b.cents - a.cents);
   const cur = ymOf(now);
@@ -322,9 +322,10 @@ async function largeRecent(db: Db, now: Date, threshold: number) {
       and(
         isNull(transactions.deletedAt),
         eq(transactions.type, "expense"),
+        eq(transactions.pending, false), // alert once it posts
         notTransferTransaction,
         sql`${transactions.amountCents} >= ${threshold}`,
-        sql`${transactions.createdAt} >= ${new Date(now.getTime() - 2 * DAY)}`, // just came in
+        sql`${transactions.updatedAt} >= ${new Date(now.getTime() - 2 * DAY)}`, // just came in or just posted
         sql`${transactions.date} >= ${isoDay(new Date(now.getTime() - 7 * DAY))}` // and recent (not old history)
       )
     )

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestApp, type TestApp } from "./helpers.js";
+import { sql } from "drizzle-orm";
 
 let t: TestApp;
 beforeAll(async () => (t = await setupTestApp()));
@@ -178,5 +179,18 @@ describe("transfer items in reports", () => {
     await move("2026-10-07", "Unknown", 7000, []);
     const cf = (await t.api("GET", "/api/reports/cashflow?month=2026-10")).body;
     expect(cf.days).toEqual([{ date: "2026-10-07", inCents: 0, outCents: 7000, items: [{ merchant: "Unknown", cents: 7000, type: "expense" }] }]);
+  });
+});
+
+describe("pending transactions", () => {
+  it("are left out of spending and top merchants until they post", async () => {
+    const oct = await month(2026, 10);
+    await t.api("POST", "/api/transactions", { date: "2026-10-03", merchant: "Grocer", amountCents: 5000, splits: [{ lineItemId: oct.groceries.id, amountCents: 5000 }] });
+    const hold = (await t.api("POST", "/api/transactions", { date: "2026-10-04", merchant: "Gas station", amountCents: 10000, splits: [{ lineItemId: oct.groceries.id, amountCents: 10000 }] })).body;
+    await t.db.execute(sql`update transactions set pending = true where id = ${hold.id}`);
+
+    const r = (await t.api("GET", "/api/reports?from=2026-10&to=2026-10")).body;
+    expect(r.spending).toEqual([{ year: 2026, month: 10, group: "Food", item: "Groceries", cents: 5000 }]);
+    expect(r.merchants.map((m: { name: string }) => m.name)).toEqual(["Grocer"]);
   });
 });

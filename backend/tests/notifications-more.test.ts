@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { setupTestApp, type TestApp } from "./helpers.js";
 import { runNotifications } from "../src/lib/notifications.js";
 import { signInAlertSettled } from "../src/lib/sessions.js";
+import { computeInsights } from "../src/lib/insights.js";
 
 // The notifications added with the Settings › Notifications tab
 let t: TestApp;
@@ -271,5 +272,42 @@ describe("transfer items in emails", () => {
     const text = t.sent.at(-1)!.text;
     expect(text).not.toContain("To savings");
     expect(text).not.toContain("Transfer");
+  });
+});
+
+describe("pending transactions in emails", () => {
+  it("weekly check-in leaves out pending charges", async () => {
+    const oct = await month(2026, 10);
+    await spend("2026-10-20", 4500, oct.groceries.id, "Costco");
+    const hold = (await spend("2026-10-21", 10000, oct.groceries.id, "Gas station")).body;
+    await t.db.execute(sql`update transactions set pending = true where id = ${hold.id}`);
+    await only({ weekly: true, weeklyDay: 0 });
+    const r = await run(new Date(2026, 9, 25, 9)); // Sunday
+    expect(r.sent.map((x) => x.subject)).toEqual(["Your week: $45 spent, $555 left"]);
+    expect(t.sent.at(-1)!.text).not.toContain("Gas station");
+  });
+
+  it("large purchase: no alert while pending; alerts once it posts, even days after it first came in", async () => {
+    await only({ largePurchase: true, largePurchaseCents: 50000 });
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const big = (await spend(iso, 64999, null, "Furniture Mart")).body;
+    await t.db.execute(sql`update transactions set pending = true where id = ${big.id}`);
+    expect((await run(today)).sent).toEqual([]);
+
+    // Posts 3 days after it first showed up as pending
+    await t.db.execute(sql`update transactions set pending = false, created_at = now() - interval '3 days', updated_at = now() where id = ${big.id}`);
+    expect((await run(today)).sent.map((x) => x.subject)).toEqual(["Large purchase: $649.99 at Furniture Mart"]);
+    expect((await run(today)).sent).toEqual([]);
+  });
+
+  it("monthly insights: a pending charge doesn't look like a subscription price change", async () => {
+    for (const mo of [8, 9, 10]) await month(2026, mo);
+    await spend("2026-08-10", 1549, null, "Netflix");
+    await spend("2026-09-10", 1549, null, "Netflix");
+    const hold = (await spend("2026-10-10", 1799, null, "Netflix")).body;
+    await t.db.execute(sql`update transactions set pending = true where id = ${hold.id}`);
+    const i = await computeInsights(t.db, { year: 2026, month: 10 });
+    expect(i.subscriptions).toEqual([]);
   });
 });

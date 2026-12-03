@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestApp, type TestApp } from "./helpers.js";
+import { sql } from "drizzle-orm";
 
 let t: TestApp;
 beforeAll(async () => (t = await setupTestApp()));
@@ -184,5 +185,19 @@ describe("transfer items", () => {
     const items = nov.groups.flatMap((g: any) => g.items);
     expect(items.find((i: any) => i.name === "Rent").isTransfer).toBe(true);
     expect(items.find((i: any) => i.name === "Groceries").isTransfer).toBe(false);
+  });
+});
+
+describe("pending transactions", () => {
+  it("don't count toward spent until they post", async () => {
+    const { groceries } = await makeOctober();
+    await t.api("POST", "/api/transactions", { date: "2026-10-05", merchant: "Grocery store", amountCents: 5000, splits: [{ lineItemId: groceries.id, amountCents: 5000 }] });
+    const hold = (await t.api("POST", "/api/transactions", { date: "2026-10-06", merchant: "Gas station", amountCents: 10000, splits: [{ lineItemId: groceries.id, amountCents: 10000 }] })).body;
+    await t.db.execute(sql`update transactions set pending = true where id = ${hold.id}`);
+
+    const budget = (await t.api("GET", "/api/months/2026/10")).body;
+    const item = budget.groups.flatMap((g: any) => g.items).find((i: any) => i.name === "Groceries");
+    expect(item.spentCents).toBe(5000);
+    expect(budget.totals.spentCents).toBe(5000);
   });
 });

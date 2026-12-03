@@ -92,7 +92,7 @@ export async function loadBudget(db: Db, monthId: number) {
         })
         .from(transactionSplits)
         .innerJoin(transactions, eq(transactionSplits.transactionId, transactions.id))
-        .where(inArray(transactionSplits.lineItemId, itemIds))
+        .where(and(inArray(transactionSplits.lineItemId, itemIds), eq(transactions.pending, false))) // pending charges count once they post
         .groupBy(transactionSplits.lineItemId)
     : [];
   const incomeIds = income.map((i) => i.id);

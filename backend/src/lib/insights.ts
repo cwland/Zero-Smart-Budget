@@ -92,7 +92,7 @@ export async function computeInsights(db: Db, m: YM): Promise<Insights> {
   const charges = await db
     .select({ key: merchant, name: transactions.merchant, cents: transactions.amountCents, ym: sql<string>`to_char(${transactions.date}::date, 'YYYY-MM')` })
     .from(transactions)
-    .where(and(isNull(transactions.deletedAt), eq(transactions.type, "expense"), sql`${transactions.date} between ${first} and ${last}`))
+    .where(and(isNull(transactions.deletedAt), eq(transactions.pending, false), eq(transactions.type, "expense"), sql`${transactions.date} between ${first} and ${last}`))
     .orderBy(transactions.date);
   const ymText = (x: YM) => `${x.year}-${String(x.month).padStart(2, "0")}`;
   const cols = [ago(m, 3), ...months].map(ymText);
