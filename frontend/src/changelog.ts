@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.3.2",
+    date: "2026-12-03",
+    changes: [
+      "Pending bank charges no longer count as spent until they post. Your budget, reports, over-budget and large-purchase emails, weekly check-in and monthly insights now wait for the final amount, so a gas station hold or a tip still being added won't set off an alert.",
+      "The amount box on the transaction form now has a label and only accepts numbers.",
+    ],
+  },
+  {
     version: "0.3.1",
     date: "2026-12-01",
     changes: [
