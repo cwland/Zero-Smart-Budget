@@ -10,6 +10,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.3.3",
+    date: "2026-12-12",
+    changes: [
+      "Picking a different budget item on a transaction now replaces the old one instead of quietly splitting it. To split a transaction, open the item list and choose — Split — (just below the current item) to add another line. Each line needs its own item and amount, and you can add as many lines as you need.",
+    ],
+  },
+  {
     version: "0.3.2",
     date: "2026-12-03",
     changes: [
