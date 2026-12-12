@@ -198,6 +198,7 @@ const ymKey = (m: { year: number; month: number }) => `${m.year}-${pad2(m.month)
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const longDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 const MORNING = 8; // morning emails wait until 8am (server time)
+const OVER_BUDGET_HOUR = 6; // over-budget emails wait for one check a day, at 6am (server time)
 
 async function findMonth(db: Db, ym: { year: number; month: number }) {
   const [m] = await db.select().from(budgetMonths).where(and(eq(budgetMonths.year, ym.year), eq(budgetMonths.month, ym.month)));
@@ -545,14 +546,27 @@ async function runFor(db: Db, mail: MailService, now: Date, ai: AiService | unde
     }
   });
 
-  // Over budget: items that went over this month, once each (one email for all the new ones)
-  if (prefs.overBudget) await section(async () => {
-    const m = await findMonth(db, cur);
-    if (!m || m.closedAt) return;
-    const fresh = [];
-    for (const o of await overItems(db, m.id)) if (!(await logged(`over:${ymKey(cur)}:${o.id}`))) fresh.push(o);
-    if (!fresh.length) return;
-    await sendMany(fresh.map((o) => `over:${ymKey(cur)}:${o.id}`), "over-budget", overBudget({ monthName: monthName(cur), items: fresh }));
+  // Over budget: checked once a day, at the first check from 6am, so a charge on the wrong item that's
+  // fixed in time never sends one. Lists items still over then, once each per month (one email per
+  // month for all the new ones). The last 24 hours can reach into last month (on the 1st), so that
+  // month is checked too while it's open.
+  if (prefs.overBudget && now.getHours() >= OVER_BUDGET_HOUR) await section(async () => {
+    const dayKey = `${p}over-check:${isoDay(now)}`;
+    const claimed = await db.insert(notificationLog).values({ key: dayKey, kind: "over-budget", sentTo: user.email!, sentAt: now }).onConflictDoNothing().returning();
+    if (!claimed.length) return; // today's check already ran
+    try {
+      const months = [ymOf(new Date(now.getTime() - DAY)), cur].filter((m, i, all) => all.findIndex((x) => ymKey(x) === ymKey(m)) === i);
+      for (const ym of months) {
+        const m = await findMonth(db, ym);
+        if (!m || m.closedAt) continue;
+        const fresh = [];
+        for (const o of await overItems(db, m.id)) if (!(await logged(`over:${ymKey(ym)}:${o.id}`))) fresh.push(o);
+        if (fresh.length) await sendMany(fresh.map((o) => `over:${ymKey(ym)}:${o.id}`), "over-budget", overBudget({ monthName: monthName(ym), items: fresh }));
+      }
+    } catch (e) {
+      await db.delete(notificationLog).where(eq(notificationLog.key, dayKey)); // try again next hour
+      throw e;
+    }
   });
 
   // Weekly check-in, on the chosen day

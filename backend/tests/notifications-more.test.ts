@@ -142,6 +142,65 @@ describe("more notifications", () => {
     expect((await run(new Date(2026, 9, 6, 10))).sent).toEqual([]); // already told
   });
 
+  it("over budget: waits for the 6am check", async () => {
+    const oct = await month(2026, 10);
+    await only({ overBudget: true });
+    await spend("2026-10-04", 15000, oct.dining.id);
+    expect((await run(new Date(2026, 9, 5, 5))).sent).toEqual([]);
+    expect((await run(new Date(2026, 9, 5, 6))).sent.map((x) => x.subject)).toEqual(["Dining Out is over budget"]);
+  });
+
+  it("over budget: fixed before 6am, no email", async () => {
+    const oct = await month(2026, 10);
+    await only({ overBudget: true });
+    const tx = (await spend("2026-10-05", 15000, oct.dining.id)).body;
+    expect((await run(new Date(2026, 9, 5, 2))).sent).toEqual([]);
+    await t.api("PUT", `/api/transactions/${tx.id}`, { date: "2026-10-05", merchant: "Shop", amountCents: 15000, splits: [{ lineItemId: oct.groceries.id, amountCents: 15000 }] });
+    expect((await run(new Date(2026, 9, 6, 6))).sent).toEqual([]);
+  });
+
+  it("over budget: once a day, so a later overspend waits for tomorrow's check", async () => {
+    const oct = await month(2026, 10);
+    await only({ overBudget: true });
+    expect((await run(new Date(2026, 9, 5, 6))).sent).toEqual([]);
+    await spend("2026-10-05", 15000, oct.dining.id);
+    expect((await run(new Date(2026, 9, 5, 10))).sent).toEqual([]);
+    expect((await run(new Date(2026, 9, 6, 6))).sent.map((x) => x.subject)).toEqual(["Dining Out is over budget"]);
+  });
+
+  it("over budget: server off at 6, the first check after still sends, once", async () => {
+    const oct = await month(2026, 10);
+    await only({ overBudget: true });
+    await spend("2026-10-04", 15000, oct.dining.id);
+    expect((await run(new Date(2026, 9, 5, 9))).sent.map((x) => x.subject)).toEqual(["Dining Out is over budget"]);
+    await spend("2026-10-05", 70000, oct.groceries.id);
+    expect((await run(new Date(2026, 9, 5, 10))).sent).toEqual([]);
+  });
+
+  it("over budget: on the 1st, last month's late overspend is still sent", async () => {
+    const oct = await month(2026, 10);
+    await month(2026, 11);
+    await only({ overBudget: true });
+    expect((await run(new Date(2026, 9, 31, 6))).sent).toEqual([]);
+    await spend("2026-10-31", 15000, oct.dining.id);
+    const r = await run(new Date(2026, 10, 1, 6));
+    expect(r.sent.map((x) => x.subject)).toEqual(["Dining Out is over budget"]);
+    expect(t.sent.at(-1)!.text).toContain("October 2026");
+  });
+
+  it("over budget: if the email fails, the next hourly check tries again", async () => {
+    const oct = await month(2026, 10);
+    await only({ overBudget: true });
+    await spend("2026-10-04", 15000, oct.dining.id);
+    const real = t.app.mail.sendRendered.bind(t.app.mail);
+    t.app.mail.sendRendered = async () => {
+      throw new Error("SMTP down");
+    };
+    await expect(run(new Date(2026, 9, 5, 6))).rejects.toThrow("SMTP down");
+    t.app.mail.sendRendered = real;
+    expect((await run(new Date(2026, 9, 5, 7))).sent.map((x) => x.subject)).toEqual(["Dining Out is over budget"]);
+  });
+
   it("weekly check-in: on the chosen day after 8am, when the month has a budget", async () => {
     const oct = await month(2026, 10);
     await spend("2026-10-20", 4500, oct.groceries.id, "Costco");
