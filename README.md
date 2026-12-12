@@ -104,10 +104,10 @@ Favorites carry into a copied month and show first in the Add Transaction picker
 ## Splitting a transaction
 
 In the Add / Edit Transaction form, picking a budget item replaces the one already there. To split a
-transaction across items, open the item list and choose **— Split —** (right under the current
-item). That adds another line with its own item and amount; choose **— Split —** again from any line
-to add more. Every line needs an item and the amounts must add up to the total before it saves.
-Remove lines with the trash button; down to one line it's a normal single-item transaction again.
+transaction across items, click **+ Split** under the item. That adds a second line with its own item
+and amount (the first line starts with the full amount); **+ Add another split** adds more. Every line
+needs a different item and the amounts must add up to the total before it saves. Remove lines with
+the trash button; down to one line it's a normal single-item transaction again.
 
 ## Suggestions (learned categories)
 

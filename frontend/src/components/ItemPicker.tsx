@@ -3,8 +3,8 @@ import { ChevronDown, ChevronUp } from "./Icons";
 import type { Target } from "./splitPicks";
 
 // One budget item picker on the transaction form: a button that opens a searchable list, grouped
-// like the budget. Choosing an item replaces this line's item. "— Split —" (just below the picked
-// item) adds another line to split the transaction; it's only offered once an item is picked.
+// like the budget. Choosing an item replaces this line's item. Splitting is a separate control on the
+// form, not part of this list.
 
 export interface ItemGroup {
   label: string;
@@ -19,14 +19,11 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (t: Target) => void;
-  onSplit?: () => void;
   invalid?: boolean; // a split line still waiting for its item
   incomeNote?: boolean; // income: non-Income groups are "money back"
 }
 
-const SPLIT = "— Split —";
-
-export default function ItemPicker({ groups, value, placeholder, label, open, onOpenChange, onPick, onSplit, invalid, incomeNote }: Props) {
+export default function ItemPicker({ groups, value, placeholder, label, open, onOpenChange, onPick, invalid, incomeNote }: Props) {
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -41,8 +38,6 @@ export default function ItemPicker({ groups, value, placeholder, label, open, on
       .filter((g) => g.items.length);
   }, [groups, query]);
   const topMatch = query.trim() ? shown[0]?.items[0]?.value : undefined;
-  // "— Split —" goes under the picked item, the first place it's listed (Favorites, if starred)
-  const splitGroup = onSplit && value ? shown.find((g) => g.items.some((i) => i.value === value))?.label : undefined;
 
   useEffect(() => {
     if (!open) return setQuery("");
@@ -127,20 +122,6 @@ export default function ItemPicker({ groups, value, placeholder, label, open, on
                     >
                       <span className="min-w-0 flex-1 truncate">{i.name}</span>
                     </button>
-                    {i.value === value && g.label === splitGroup && (
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={false}
-                        onClick={() => {
-                          onOpenChange(false);
-                          onSplit?.();
-                        }}
-                        className={`${row} pl-8 italic text-action`}
-                      >
-                        {SPLIT}
-                      </button>
-                    )}
                   </Fragment>
                 ))}
                 {g.items.length === 0 && <p className="px-4 py-2 text-sm italic text-subtle">No items</p>}

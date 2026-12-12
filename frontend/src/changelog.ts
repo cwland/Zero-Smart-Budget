@@ -10,6 +10,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.3.5",
+    date: "2026-12-12",
+    changes: [
+      "Splitting has its own button again: the budget item list only picks the item, and + Split under it starts a split. In a split, + Add another split adds more lines.",
+    ],
+  },
+  {
     version: "0.3.4",
     date: "2026-12-12",
     changes: [

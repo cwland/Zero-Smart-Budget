@@ -12,7 +12,7 @@ import { isBankImported } from "./budgetLookup";
 
 // The Add / Edit transaction popup:
 // Expense|Income switch, amount, date + merchant (with the bank's own wording under it), account,
-// "Budget Items" (pick one; "— Split —" adds a line to split it), More Options (Check #, Note), then
+// "Budget Items" (pick one; "+ Split" under it adds a line to split it), More Options (Check #, Note), then
 // Delete · Cancel · Save Changes.
 
 export interface FormPreset {
@@ -381,7 +381,7 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
               {bankImported && <p className="mt-1 px-1 text-xs text-subtle">From your bank, so the account can't be changed.</p>}
             </div>
 
-            {/* Budget Items: pick one; "— Split —" adds another line */}
+            {/* Budget Items: pick one; "+ Split" below adds another line */}
             <div>
               <span id="budget-items-label" className="block font-bold">
                 Budget Items
@@ -396,9 +396,13 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
                     open={openLine === (picks[0]?.key ?? 0)}
                     onOpenChange={(o) => setOpenLine(o ? (picks[0]?.key ?? 0) : null)}
                     onPick={(t) => pickItem(picks[0]?.key ?? null, t)}
-                    onSplit={startSplit}
                     incomeNote={type === "income"}
                   />
+                  {picks[0]?.target && (
+                    <button type="button" onClick={startSplit} className="mt-1.5 rounded px-1 text-sm font-semibold text-action hover:underline">
+                      + Split
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -437,7 +441,6 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
                         open={openLine === p.key}
                         onOpenChange={(o) => setOpenLine(o ? p.key : null)}
                         onPick={(t) => pickItem(p.key, t)}
-                        onSplit={startSplit}
                         invalid={!p.target}
                         incomeNote={type === "income"}
                       />
@@ -455,9 +458,14 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
                       </button>
                     </div>
                   ))}
+                  <div className="flex items-start justify-between gap-2">
+                    <button type="button" onClick={startSplit} className="rounded px-1 text-sm font-semibold text-action hover:underline">
+                      + Add another split
+                    </button>
                   <p role="status" className={`tabular text-right text-sm ${leftToSplit === 0 ? "text-success" : "text-error"}`}>
                     {leftToSplit === 0 ? "All assigned" : leftToSplit > 0 ? `${formatCents(leftToSplit)} left to assign` : `${formatCents(-leftToSplit)} too much`}
                   </p>
+                  </div>
                 </div>
               )}
             </div>
