@@ -165,6 +165,11 @@ Postgres, `.env` with generated secrets, backups in `./backups`). Run the workfl
 Tools inside the container: `docker exec -it smartzerobudget node dist/cli/reset-password.js [username]`
 and `docker exec -it smartzerobudget node dist/cli/auth-reset.js`.
 
+**Time zone.** Scheduled emails use the container's time zone, which is UTC unless you set `TZ` in
+its environment (for example `TZ=America/New_York`). The over-budget alert goes out once a day at
+6 AM and only lists items that are still over then; morning emails (monthly summary, weekly
+check-in) wait until 8 AM. Large-purchase, sign-in and bank alerts go out at the next hourly check.
+
 The development reset button and its route are left out of the production image.
 
 For development in Docker (live reload), `docker-compose.yml` still works:

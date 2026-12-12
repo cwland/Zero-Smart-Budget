@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.3.4",
+    date: "2026-12-12",
+    changes: [
+      "Over-budget emails now go out once a day at 6 AM and only list items that are still over then. If a charge lands on the wrong item, fix it before 6 AM and no alert is sent. Large-purchase, sign-in and bank alerts still come right away.",
+      "Server owners: scheduled emails follow the server's time zone. Set TZ (for example TZ=America/New_York) on the container so 6 AM is your 6 AM.",
+    ],
+  },
+  {
     version: "0.3.3",
     date: "2026-12-12",
     changes: [

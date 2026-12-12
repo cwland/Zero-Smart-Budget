@@ -188,7 +188,7 @@ export default function NotificationSettings() {
             "Your budget",
             <>
               {row({ title: "Time to wrap up the month", text: "When the Wrap Up button shows up, once a month, with the month's planned, spent and left.", checked: s.monthCloseReminder, set: (v) => update({ monthCloseReminder: v }), kind: "month-close", disabledNote: monthCloseOn ? undefined : "Month Wrap-Up is turned off in Settings › Budget." })}
-              {row({ title: "Over budget", text: "When an item spends more than planned this month. Once per item per month; items linked to a fund are left out.", checked: s.overBudget, set: (v) => update({ overBudget: v }), kind: "over-budget" })}
+              {row({ title: "Over budget", text: "Sent daily at 6 AM for items that are still over budget, so fixing a charge on the wrong item in time doesn't send one. Once per item per month; fund and transfer items are left out.", checked: s.overBudget, set: (v) => update({ overBudget: v }), kind: "over-budget" })}
               {row({
                 title: "Next month isn't set up",
                 text: "A reminder before a new month starts, if there's no budget for it yet.",

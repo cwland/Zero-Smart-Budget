@@ -8,7 +8,7 @@ import { emailConfigFromEnv } from "./lib/mail.js";
 import { syncAll } from "./lib/plaidSync.js";
 import { autoSuggest } from "./lib/aiSuggest.js";
 import { autoCloseOldMonths } from "./lib/monthClose.js";
-import { runNotifications } from "./lib/notifications.js";
+import { msUntilNextHour, runNotifications } from "./lib/notifications.js";
 import { logEvent } from "./lib/appLog.js";
 import { emergencyResetAuth } from "./lib/oauth.js";
 import { serveWebApp } from "./lib/webApp.js";
@@ -94,7 +94,8 @@ const autoClose = () =>
 autoClose();
 setInterval(autoClose, 6 * 60 * 60 * 1000);
 
-// Email notifications (Month Close reminder, "come back" nudge): checked every hour
+// Email notifications: checked every hour, just after the top of the hour (times are server time, set
+// with TZ), so the daily over-budget check goes out at ~6:00am. Also checked 2 minutes after starting.
 const notify = () =>
   runNotifications(db, app.mail, new Date(), app.ai)
     .then(async (r) => {
@@ -107,7 +108,10 @@ const notify = () =>
       await logEvent(db, { category: "schedule", level: "error", source: "Notifications", event: "Notification check failed", detail: (err as Error).message });
     });
 setTimeout(notify, 2 * 60 * 1000);
-setInterval(notify, 60 * 60 * 1000);
+setTimeout(() => {
+  notify();
+  setInterval(notify, 60 * 60 * 1000);
+}, msUntilNextHour(new Date()));
 
 // Release watcher: look for a newer release on GitHub every few hours (UPDATE_CHECK_HOURS=0 turns
 // the schedule off; Settings > Data > Updates turns checking off altogether)

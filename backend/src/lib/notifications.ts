@@ -200,6 +200,14 @@ const longDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLoc
 const MORNING = 8; // morning emails wait until 8am (server time)
 const OVER_BUDGET_HOUR = 6; // over-budget emails wait for one check a day, at 6am (server time)
 
+/** How long until 30 seconds past the next top of the hour: the hourly check runs then, so 6am is ~6:00. */
+export function msUntilNextHour(now: Date): number {
+  const next = new Date(now);
+  next.setMinutes(0, 0, 0);
+  next.setHours(next.getHours() + 1);
+  return next.getTime() + 30_000 - now.getTime();
+}
+
 async function findMonth(db: Db, ym: { year: number; month: number }) {
   const [m] = await db.select().from(budgetMonths).where(and(eq(budgetMonths.year, ym.year), eq(budgetMonths.month, ym.month)));
   return m ?? null;
