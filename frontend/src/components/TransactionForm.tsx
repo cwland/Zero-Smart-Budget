@@ -4,23 +4,16 @@ import { api, type Budget, type MonthResponse, type Suggestion, type Transaction
 import { MONTH_NAMES, defaultDateFor } from "../dates";
 import { amountInput, centsToInput, formatCents, parseMoney } from "../money";
 import { ChevronDown, ChevronUp, CloseIcon, Trash } from "./Icons";
+import ItemPicker from "./ItemPicker";
+import { addSplitLine, moveBlankSafe, picksError, removePick, replacePick, type Pick, type Target } from "./splitPicks";
 import { useLockBodyScroll } from "../scrollLock";
 import { moveTarget } from "./monthSwitch";
 import { isBankImported } from "./budgetLookup";
 
 // The Add / Edit transaction popup:
 // Expense|Income switch, amount, date + merchant (with the bank's own wording under it), account,
-// "Budget Items" (pick one, or several to split), More Options (Check #, Note), then
+// "Budget Items" (pick one; "— Split —" adds a line to split it), More Options (Check #, Note), then
 // Delete · Cancel · Save Changes.
-
-// A target is "l:<lineItemId>" for budget items, "i:<incomeItemId>" for income items
-type Target = string;
-
-interface Pick {
-  key: number;
-  target: Target;
-  amount: string; // used when splitting between several items
-}
 
 export interface FormPreset {
   type?: "expense" | "income";
@@ -95,15 +88,14 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
         : null
   );
   const [merchantOptions, setMerchantOptions] = useState<string[]>([]);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [itemQuery, setItemQuery] = useState(""); // typing in the item list narrows it
-  const listRef = useRef<HTMLDivElement>(null);
+  // Which line's item list is open: a pick's key, 0 for the picker with nothing picked yet, null for none
+  const [openLine, setOpenLine] = useState<number | null>(null);
+  const pickerOpen = openLine !== null;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   useLockBodyScroll(); // the page behind stays put while this is open
-  const pickerRef = useRef<HTMLDivElement>(null);
 
   // The month the item choices come from: the transaction date's month, which can be another month
   // than the one open (e.g. end-of-month income meant for next month's budget). Moving the date to
@@ -118,7 +110,7 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
     const moveTo = (to: Budget) => {
       setMissingMonth("");
       setItemBudget(to);
-      setPicks((cur) => cur.map((p) => ({ ...p, target: moveTarget(p.target, from, to) })).filter((p) => p.target));
+      setPicks((cur) => moveBlankSafe(cur, (t) => moveTarget(t, from, to)));
     };
     if (y === budget.year && m === budget.month) return moveTo(budget);
     let stale = false;
@@ -180,22 +172,12 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (pickerOpen) setPickerOpen(false);
+      if (pickerOpen) setOpenLine(null);
       else onCancel();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [pickerOpen, onCancel]);
-
-  // Close the item list when clicking elsewhere
-  useEffect(() => {
-    if (!pickerOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!pickerRef.current?.contains(e.target as Node)) setPickerOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [pickerOpen]);
 
   useEffect(() => setError(""), [amount, picks, type, merchant]);
 
@@ -215,40 +197,29 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
     return type === "income" ? [{ label: "Income", items: itemBudget.income.map((i) => ({ value: `i:${i.id}`, name: i.name })) }, ...list] : list;
   }, [itemBudget, type]);
   const nameOf = (t: Target) => groups.flatMap((g) => g.items).find((i) => i.value === t)?.name ?? "";
-  // Every word typed has to match the item or its group ("gro" finds Groceries; "housing" lists that group)
-  const shownGroups = useMemo(() => {
-    const words = itemQuery.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return groups;
-    return groups
-      .map((g) => ({ ...g, items: g.items.filter((i) => words.every((w) => `${i.name} ${g.label}`.toLowerCase().includes(w))) }))
-      .filter((g) => g.items.length);
-  }, [groups, itemQuery]);
-  const topMatch = itemQuery.trim() ? shownGroups[0]?.items[0]?.value : undefined;
-  useEffect(() => {
-    if (!pickerOpen) return setItemQuery("");
-    // The list opens below the button: scroll the form so all of it shows, not just the search box
-    const frame = requestAnimationFrame(() => listRef.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-    return () => cancelAnimationFrame(frame);
-  }, [pickerOpen]);
-  const isPicked = (t: Target) => picks.some((p) => p.target === t);
-
-  function togglePick(t: Target) {
+  function pickItem(key: number | null, t: Target) {
     setTouched(true);
     setAutoNote(null);
-    setPicks((cur) => {
-      if (cur.some((p) => p.target === t)) return cur.filter((p) => p.target !== t);
-      const next = [...cur, { key: nextKey++, target: t, amount: "" }];
-      // Starting a split: the first item gets the full amount, the new one the rest (nothing yet)
-      if (next.length === 2 && !cur[0].amount) next[0] = { ...next[0], amount: totalCents ? centsToInput(totalCents) : "" };
-      return next;
-    });
+    setPicks((cur) => replacePick(cur, key, t, () => nextKey++));
+  }
+
+  function startSplit() {
+    const next = addSplitLine(picks, totalCents ? centsToInput(totalCents) : "", () => nextKey++);
+    setTouched(true);
+    setAutoNote(null);
+    setPicks(next);
+    setOpenLine(next[next.length - 1].key); // open the new line's list straight away
   }
 
   function switchType(t: "expense" | "income") {
     if (t === type) return;
     setType(t);
     // Expenses can't go to income items, so drop those picks (budget items are fine either way)
-    if (t === "expense") setPicks((cur) => cur.filter((p) => !p.target.startsWith("i:")));
+    if (t === "expense")
+      setPicks((cur) => {
+        const kept = cur.filter((p) => !p.target.startsWith("i:"));
+        return kept.length === 1 ? [{ ...kept[0], amount: "" }] : kept;
+      });
   }
 
   async function submit(e?: FormEvent) {
@@ -257,11 +228,14 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
     if (!totalCents) return setError("Enter an amount");
     if (!merchant.trim()) return setError("Enter where the money went (or came from)");
 
+    const pickProblem = picksError(picks);
+    if (pickProblem) return setError(pickProblem);
+
     let splits: TransactionInput["splits"] = [];
     if (splitting) {
       for (const p of picks) {
         const c = parseMoney(p.amount);
-        if (!c) return setError(`Enter an amount for ${nameOf(p.target)}`);
+        if (!c) return setError(`Enter an amount for ${nameOf(p.target) || "each split"}`);
         splits.push(splitFor(p.target, c));
       }
       if (leftToSplit !== 0) return setError(`The items must add up to ${formatCents(totalCents)}`);
@@ -406,90 +380,24 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
               {bankImported && <p className="mt-1 px-1 text-xs text-subtle">From your bank, so the account can't be changed.</p>}
             </div>
 
-            {/* Budget Items: pick one, or several to split */}
-            <div ref={pickerRef} className="relative">
+            {/* Budget Items: pick one; "— Split —" adds another line */}
+            <div>
               <span id="budget-items-label" className="block font-bold">
                 Budget Items
               </span>
-              <button
-                type="button"
-                aria-labelledby="budget-items-label"
-                aria-haspopup="listbox"
-                aria-expanded={pickerOpen}
-                onClick={() => setPickerOpen((o) => !o)}
-                className={`${box} mt-2 flex items-center justify-between gap-2 text-left`}
-              >
-                <span className={`min-w-0 truncate ${picks.length ? "text-ink" : "text-subtle"}`}>
-                  {picks.length === 0 ? "Choose Budget Item(s)" : picks.length === 1 ? nameOf(picks[0].target) : `Split · ${picks.length} items`}
-                </span>
-                {pickerOpen ? <ChevronUp className="size-5 shrink-0 text-subtle" /> : <ChevronDown className="size-5 shrink-0 text-subtle" />}
-              </button>
-              {pickerOpen && (
-                <div className="mt-1 flex flex-col overflow-hidden rounded-lg border border-line bg-white shadow-[0_8px_24px_rgba(31,36,38,0.18)]">
-                  <div className="border-b border-line p-2">
-                    <input
-                      type="search"
-                      autoFocus
-                      aria-label="Search budget items"
-                      placeholder="Type to search…"
-                      value={itemQuery}
-                      onChange={(e) => setItemQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape" && itemQuery) {
-                          // Esc clears the search first; a second Esc closes the list
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setItemQuery("");
-                        } else if (e.key === "Enter") {
-                          // Enter picks the top match. With one item (or none) picked it replaces it and the list
-                          // closes; while splitting it adds the match to the split.
-                          e.preventDefault();
-                          if (!topMatch) return;
-                          if (picks.length <= 1) {
-                            setTouched(true);
-                            setAutoNote(null);
-                            setPicks([{ key: nextKey++, target: topMatch, amount: "" }]);
-                            setPickerOpen(false);
-                          } else {
-                            if (!isPicked(topMatch)) togglePick(topMatch);
-                            setItemQuery("");
-                          }
-                        } else if (e.key === "ArrowDown") {
-                          e.preventDefault();
-                          listRef.current?.querySelector<HTMLInputElement>("input[type=checkbox]")?.focus();
-                        }
-                      }}
-                      className="w-full rounded-md border border-muted/50 bg-white px-3 py-2 text-base outline-none focus:border-action focus:ring-2 focus:ring-action/15"
-                    />
-                  </div>
-                  <div ref={listRef} role="listbox" aria-label="Budget items" aria-multiselectable="true" className="max-h-72 overflow-y-auto overscroll-contain py-1">
-                    {shownGroups.map((g) => (
-                      <div key={g.label}>
-                        <div className="sticky top-0 bg-page px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-subtle">
-                          {g.label}
-                          {type === "income" && g.label !== "Income" && <span className="font-normal normal-case"> · money back</span>}
-                        </div>
-                        {g.items.map((i) => (
-                          <label
-                            key={g.label + i.value}
-                            role="option"
-                            aria-selected={isPicked(i.value)}
-                            className={`flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-pressed ${topMatch === i.value && g === shownGroups[0] ? "bg-pressed" : ""}`}
-                          >
-                            <input type="checkbox" checked={isPicked(i.value)} onChange={() => togglePick(i.value)} className="size-4 accent-action" />
-                            <span className="min-w-0 flex-1 truncate">{i.name}</span>
-                          </label>
-                        ))}
-                        {g.items.length === 0 && <p className="px-4 py-2 text-sm italic text-subtle">No items</p>}
-                      </div>
-                    ))}
-                    {shownGroups.length === 0 && <p className="px-4 py-4 text-center text-sm text-subtle">No budget items match “{itemQuery.trim()}”</p>}
-                  </div>
-                  <div className="flex justify-end border-t border-line bg-white px-3 py-2">
-                    <button type="button" onClick={() => setPickerOpen(false)} className="rounded px-3 py-1 text-sm font-semibold text-action hover:bg-pressed">
-                      Done
-                    </button>
-                  </div>
+              {!splitting && (
+                <div className="mt-2">
+                  <ItemPicker
+                    groups={groups}
+                    value={picks[0]?.target ?? ""}
+                    placeholder="Choose Budget Item"
+                    label="Budget item"
+                    open={openLine === (picks[0]?.key ?? 0)}
+                    onOpenChange={(o) => setOpenLine(o ? (picks[0]?.key ?? 0) : null)}
+                    onPick={(t) => pickItem(picks[0]?.key ?? null, t)}
+                    onSplit={startSplit}
+                    incomeNote={type === "income"}
+                  />
                 </div>
               )}
 
@@ -515,22 +423,33 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
                 <p className="mt-1.5 text-sm text-subtle">Counts as money back on this item, like a refund or a transfer back into a fund. It lowers what's spent; it isn't income.</p>
               )}
 
-              {/* Splitting: an amount per item */}
+              {/* Splitting: one line per item, each with its own amount */}
               {splitting && (
-                <div className="mt-3 flex flex-col gap-2">
-                  {picks.map((p) => (
-                    <div key={p.key} className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate">{nameOf(p.target)}</span>
+                <div className="mt-2 flex flex-col gap-2">
+                  {picks.map((p, n) => (
+                    <div key={p.key} className="flex items-start gap-2">
+                      <ItemPicker
+                        groups={groups}
+                        value={p.target}
+                        placeholder="Choose an item for this split"
+                        label={`Budget item for split ${n + 1}`}
+                        open={openLine === p.key}
+                        onOpenChange={(o) => setOpenLine(o ? p.key : null)}
+                        onPick={(t) => pickItem(p.key, t)}
+                        onSplit={startSplit}
+                        invalid={!p.target}
+                        incomeNote={type === "income"}
+                      />
                       <input
                         inputMode="decimal"
-                        aria-label={`Amount for ${nameOf(p.target)}`}
+                        aria-label={`Amount for split ${n + 1}${p.target ? ` (${nameOf(p.target)})` : ""}`}
                         autoComplete="off"
                         placeholder="$0.00"
                         value={p.amount}
                         onChange={(e) => setPicks((all) => all.map((x) => (x.key === p.key ? { ...x, amount: amountInput(e.target.value) } : x)))}
-                        className="tabular w-32 shrink-0 rounded-lg border border-muted/60 bg-white px-3 py-2 text-right outline-none focus:border-action focus:ring-2 focus:ring-action/15"
+                        className="tabular w-32 shrink-0 rounded-lg border border-muted/60 bg-white px-3 py-3 text-right outline-none focus:border-action focus:ring-2 focus:ring-action/15"
                       />
-                      <button type="button" aria-label={`Remove ${nameOf(p.target)}`} onClick={() => togglePick(p.target)} className="rounded p-1 text-muted hover:text-error">
+                      <button type="button" aria-label={`Remove split ${n + 1}`} onClick={() => setPicks((all) => removePick(all, p.key))} className="mt-2.5 rounded p-1 text-muted hover:text-error">
                         <Trash />
                       </button>
                     </div>
