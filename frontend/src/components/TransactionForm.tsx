@@ -159,7 +159,8 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
       api<{ suggestion: Suggestion | null }>("GET", `/api/transactions/suggest?merchant=${encodeURIComponent(merchant)}&date=${date}&type=${type}${cents ? `&amountCents=${cents}` : ""}`)
         .then(({ suggestion }) => {
           if (!suggestion) return;
-          setPicks([{ key: nextKey++, target: suggestionTarget(suggestion), amount: "" }]);
+          // Same line key, so an item list that's open stays open
+          setPicks((cur) => replacePick(cur.slice(0, 1), cur[0]?.key ?? null, suggestionTarget(suggestion), () => nextKey++));
           setAutoNote({ name: suggestion.itemName, source: "history" });
         })
         .catch(() => {});
@@ -218,7 +219,7 @@ export default function TransactionForm({ budget, existing, preset, onSaved, onC
     if (t === "expense")
       setPicks((cur) => {
         const kept = cur.filter((p) => !p.target.startsWith("i:"));
-        return kept.length === 1 ? [{ ...kept[0], amount: "" }] : kept;
+        return kept.length === 1 ? (kept[0].target ? [{ ...kept[0], amount: "" }] : []) : kept;
       });
   }
 

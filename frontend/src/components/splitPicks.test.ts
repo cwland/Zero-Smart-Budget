@@ -37,6 +37,9 @@ describe("removePick", () => {
   it("removes just that line", () => {
     expect(removePick([line(1, "l:1", "1"), line(2, "l:2", "2"), line(3, "", "")], 3)).toEqual([line(1, "l:1", "1"), line(2, "l:2", "2")]);
   });
+  it("removing the only filled line leaves nothing picked, not a blank line", () => {
+    expect(removePick([line(1, "l:1", "45.00"), line(2, "")], 1)).toEqual([]);
+  });
   it("down to one line, it's a normal item again: its amount is cleared", () => {
     expect(removePick([line(1, "l:1", "40.00"), line(2, "l:2", "5.00")], 2)).toEqual([line(1, "l:1")]);
   });
@@ -59,6 +62,12 @@ describe("picksError: a split must be complete before saving", () => {
 });
 
 describe("moveBlankSafe: moving the date to another month", () => {
+  it("a split left with only a blank line becomes nothing picked", () => {
+    expect(moveBlankSafe([line(1, "l:1", "45.00"), line(2, "")], () => "")).toEqual([]);
+  });
+  it("a split shrunk to one line is a normal item again: its amount is cleared", () => {
+    expect(moveBlankSafe([line(1, "l:1", "40.00"), line(2, "l:2", "5.00")], (t) => (t === "l:1" ? "l:9" : ""))).toEqual([line(1, "l:9")]);
+  });
   it("moves filled lines, keeps blank lines, drops lines with no match in the new month", () => {
     const move = (t: string) => (t === "l:1" ? "l:9" : "");
     expect(moveBlankSafe([line(1, "l:1", "3"), line(2, "", ""), line(3, "l:2", "4")], move)).toEqual([line(1, "l:9", "3"), line(2, "", "")]);

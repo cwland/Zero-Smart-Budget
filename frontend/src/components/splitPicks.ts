@@ -21,10 +21,16 @@ export function addSplitLine(picks: Pick[], totalInput: string, newKey: () => nu
   return [...lines, { key: newKey(), target: "", amount: "" }];
 }
 
-/** Remove a line; one line left is a normal single item again, so its split amount is cleared. */
+// After lines go away: one line left is a normal single item again (its split amount is cleared),
+// and a lone blank line means nothing is picked
+function settle(picks: Pick[]): Pick[] {
+  if (picks.length !== 1) return picks;
+  return picks[0].target ? [{ ...picks[0], amount: "" }] : [];
+}
+
+/** Remove a line. */
 export function removePick(picks: Pick[], key: number): Pick[] {
-  const rest = picks.filter((p) => p.key !== key);
-  return rest.length === 1 ? [{ ...rest[0], amount: "" }] : rest;
+  return settle(picks.filter((p) => p.key !== key));
 }
 
 /** What's stopping a split from being saved, or null. A single line is always fine here. */
@@ -37,9 +43,10 @@ export function picksError(picks: Pick[]): string | null {
 
 /** Move the lines to another month's items. Blank lines stay; lines with no match there are dropped. */
 export function moveBlankSafe(picks: Pick[], move: (t: Target) => Target): Pick[] {
-  return picks.flatMap((p) => {
+  const moved = picks.flatMap((p) => {
     if (!p.target) return [p];
     const target = move(p.target);
     return target ? [{ ...p, target }] : [];
   });
+  return moved.length < picks.length ? settle(moved) : moved;
 }
