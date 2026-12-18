@@ -34,8 +34,16 @@ export default async function profileRoutes(app: FastifyInstance) {
       .parse(req.body);
 
     if (body.username) {
-      const [taken] = await db.select({ id: users.id }).from(users).where(and(sql`lower(${users.username}) = ${body.username.toLowerCase()}`, ne(users.id, userId)));
+      const name = body.username.toLowerCase();
+      // Also not someone else's email: sign-in pages and password resets accept either
+      const [taken] = await db.select({ id: users.id }).from(users).where(and(sql`(lower(${users.username}) = ${name} or lower(${users.email}) = ${name})`, ne(users.id, userId)));
       if (taken) throw new HttpError(409, "That username is taken");
+    }
+    if (body.email) {
+      // Each address belongs to one person (password resets and OAuth sign-in match on it)
+      const addr = body.email.toLowerCase();
+      const [taken] = await db.select({ id: users.id }).from(users).where(and(sql`(lower(${users.email}) = ${addr} or lower(${users.username}) = ${addr})`, ne(users.id, userId)));
+      if (taken) throw new HttpError(409, "Someone else already uses that email address");
     }
     const [user] = await db
       .update(users)

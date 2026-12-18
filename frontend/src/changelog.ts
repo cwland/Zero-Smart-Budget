@@ -18,6 +18,8 @@ export const CHANGELOG: Release[] = [
       "An invite link can now only ever create one account, even if it's used twice at the same moment.",
       "Extra browser protections: the app can't be shown inside another website, and sign-in links aren't passed on to other sites.",
       "Updated the libraries that serve the app and send email, which had security fixes of their own.",
+      "Sign-in lockouts can't be dodged by a device on your network pretending to be someone else, and sign-in answers no longer hint at which usernames exist.",
+      "Each email address belongs to one person, invite and reset links stay out of the server's logs, and only the owner can use the development reset.",
     ],
   },
   {

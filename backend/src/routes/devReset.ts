@@ -17,6 +17,8 @@ export default async function devResetRoutes(app: FastifyInstance) {
 
   app.post("/api/dev/reset", async (req) => {
     if (req.auth?.method !== "token") throw new HttpError(403, "Log in to do this");
+    // Owner only: "everything" removes the accounts, and then anyone could set up a new owner
+    if (req.auth.role !== "owner") throw new HttpError(403, "Only the account owner can do this");
     const body = z
       .object({
         scope: z.enum(["transactions", "budget", "everything"]),

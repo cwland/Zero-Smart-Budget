@@ -9,6 +9,8 @@ import type { Db } from "./db/index.js";
 import { apiKeys, users } from "./db/schema.js";
 import { logEvent } from "./lib/appLog.js";
 import { findApiKey } from "./lib/apiKeyLookup.js";
+import { trustProxy } from "./lib/trustProxy.js";
+import { redactUrl } from "./lib/redact.js";
 import logRoutes from "./routes/logs.js";
 import featureRoutes from "./routes/features.js";
 import updateRoutes from "./routes/updates.js";
@@ -62,7 +64,7 @@ declare module "fastify" {
 export interface AppOptions {
   db: Db;
   jwtSecret: string;
-  logger?: boolean;
+  logger?: boolean | Record<string, unknown>; // true, or pino options (tests pass a stream)
   backupDir?: string;
   backupKey?: string; // BACKUP_KEY: encrypts saved keys and passwords inside backups
   oauthFetch?: typeof fetch; // tests: a fake OAuth provider
@@ -102,9 +104,13 @@ export function buildApp({ db, jwtSecret, logger = false, backupDir = defaultBac
     throw new Error("JWT_SECRET must be set to at least 16 characters");
   }
 
-  // Behind a proxy on this machine or the local network (Vite in development, a reverse proxy in
-  // Docker), take the visitor's address from X-Forwarded-For so devices show their real IP
-  const app = Fastify({ logger, trustProxy: process.env.TRUST_PROXY ?? "loopback, linklocal, uniquelocal" });
+  // Behind a proxy on this machine or Docker's network (Vite in development, Nginx Proxy Manager in
+  // Docker), take the visitor's address from X-Forwarded-For so devices show their real IP (lib/trustProxy.ts)
+  // Logged addresses never show one-time tokens or keys (invite links carry ?token=)
+  const log = logger
+    ? { ...(typeof logger === "object" ? logger : {}), serializers: { req: (r: { method: string; url: string; ip?: string }) => ({ method: r.method, url: redactUrl(r.url), remoteAddress: r.ip }) } }
+    : false;
+  const app = Fastify({ logger: log, trustProxy: trustProxy() });
   app.decorate("db", db);
   app.decorate("jwtSecret", jwtSecret);
   app.decorate("backupDir", backupDir);

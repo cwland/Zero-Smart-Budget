@@ -5,6 +5,7 @@ import { findApiKey } from "../lib/apiKeyLookup.js";
 import { logEvent } from "../lib/appLog.js";
 import { isOn } from "../lib/features.js";
 import { redactUrl } from "../lib/redact.js";
+import { trustProxy } from "../lib/trustProxy.js";
 import { APP_VERSION } from "../lib/version.js";
 import { WrongKeyLimiter } from "../lib/wrongKeys.js";
 import { buildMcpServer, type McpKey } from "./tools.js";
@@ -40,7 +41,7 @@ export async function buildMcpApp({ app, db, logger = false, limiter = new Wrong
   const log = logger
     ? { ...(typeof logger === "object" ? logger : {}), serializers: { req: (req: { method: string; url: string; ip?: string }) => ({ method: req.method, url: redactUrl(req.url), remoteAddress: req.ip }) } }
     : false;
-  const mcp = Fastify({ logger: log, trustProxy: process.env.TRUST_PROXY ?? "loopback, linklocal, uniquelocal" });
+  const mcp = Fastify({ logger: log, trustProxy: trustProxy() });
 
   mcp.get("/health", async () => ({ ok: true, version: APP_VERSION }));
 

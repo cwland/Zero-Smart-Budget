@@ -163,8 +163,12 @@ export default async function userRoutes(app: FastifyInstance) {
       recordFailure(req);
       throw new HttpError(400, "This invite link is invalid or has expired. Ask for a new one.");
     }
-    const [taken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.username}) = ${body.username.toLowerCase()}`);
+    const name = body.username.toLowerCase();
+    const [taken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.username}) = ${name} or lower(${users.email}) = ${name}`);
     if (taken) throw new HttpError(409, "That username is taken");
+    const addr = (body.email ?? inv.email).toLowerCase();
+    const [emailTaken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${addr} or lower(${users.username}) = ${addr}`);
+    if (emailTaken) throw new HttpError(409, "Someone else already uses that email address");
     const passwordHash = await hashPassword(body.password);
     // Claim the invite and make the account together: an invite used twice at once makes one account
     const user = await db.transaction(async (tx) => {

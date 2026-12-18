@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { renderEmail } from "../lib/emailLayout.js";
@@ -11,6 +12,10 @@ import { getOAuth, oauthReady, passwordsAllowed } from "../lib/oauth.js";
 
 const password = z.string().min(8, "Password must be at least 8 characters").max(200);
 const credentials = z.object({ username: z.string().trim().min(1).max(100), password });
+
+// Made once, the first time an unknown username signs in
+let dummy: Promise<string> | null = null;
+const dummyHash = () => (dummy ??= hashPassword(crypto.randomBytes(16).toString("hex")));
 
 const RESET_LIFETIME_MS = 60 * 60 * 1000; // reset links work for 1 hour
 
@@ -105,7 +110,9 @@ export default async function authRoutes(app: FastifyInstance) {
       throw e;
     }
     const [user] = await db.select().from(users).where(sql`lower(${users.username}) = ${body.username.trim().toLowerCase()}`); // usernames ignore capitalization
-    if (!user || !(await checkPassword(body.password, user.passwordHash))) {
+    // An unknown username is checked against a dummy hash, so it takes as long as a wrong password
+    // (the answer time doesn't reveal which usernames exist)
+    if (!(await checkPassword(body.password, user?.passwordHash ?? (await dummyHash()))) || !user) {
       recordFailure(req);
       await logSignIn(db, req, { username: body.username, success: false, reason: user ? "Wrong password" : "Unknown username" });
       throw new HttpError(401, "Wrong username or password");
@@ -269,7 +276,9 @@ export default async function authRoutes(app: FastifyInstance) {
       recordFailure(req);
       throw new HttpError(400, "This reset link is invalid or has expired. Ask for a new one.");
     }
-    await db.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.id, reset.id));
+    // Claim it: only one use wins, even two at the same moment
+    const [claimed] = await db.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.id, reset.id), isNull(passwordResets.usedAt))).returning({ id: passwordResets.id });
+    if (!claimed) throw new HttpError(400, "This reset link is invalid or has expired. Ask for a new one.");
     const [user] = await db
       .update(users)
       .set({ passwordHash: await hashPassword(body.newPassword), tokenVersion: sql`${users.tokenVersion} + 1` })

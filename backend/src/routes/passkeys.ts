@@ -24,6 +24,9 @@ import { checkLockout, clearFailures, publicUser, recordFailure } from "./auth.j
 const CHALLENGE_MS = 5 * 60 * 1000;
 type Pending = { challenge: string; origin: string; rpId: string; purpose: "register" | "login"; userId?: number; expires: number };
 const pending = new Map<string, Pending>();
+/** How many passkey challenges are waiting (tests) */
+export const passkeyChallengeCount = () => pending.size;
+
 export function resetPasskeyChallenges() {
   pending.clear();
 }
@@ -51,9 +54,13 @@ function siteOf(req: FastifyRequest) {
   return { origin: url.origin, rpId: url.hostname };
 }
 
+const MAX_PENDING = 1000; // the sign-in one is public: keep the list small whatever arrives
+
 function remember(p: Omit<Pending, "expires">) {
   const now = Date.now();
   for (const [k, v] of pending) if (v.expires < now) pending.delete(k);
+  // Still full: drop the oldest (a Map keeps insertion order)
+  while (pending.size >= MAX_PENDING) pending.delete(pending.keys().next().value!);
   const id = crypto.randomBytes(16).toString("base64url");
   pending.set(id, { ...p, expires: now + CHALLENGE_MS });
   return id;

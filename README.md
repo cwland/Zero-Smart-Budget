@@ -199,6 +199,11 @@ check-in) wait until 8 AM. Large-purchase, sign-in and bank alerts go out at the
 
 The development reset button and its route are left out of the production image.
 
+**Behind a reverse proxy.** The app takes a visitor's address from `X-Forwarded-For` only when the request comes
+from this machine or Docker's networks (`172.16.0.0/12`), which is where Nginx Proxy Manager or another container
+proxy connects from. Devices on your network or tailnet can't make up an address to get around the sign-in lockout.
+If your proxy runs somewhere else, set `TRUST_PROXY` to its address (or `false` when nothing is in front).
+
 For development in Docker (live reload), `docker-compose.yml` still works:
 
 ```
