@@ -55,7 +55,7 @@ const TOOLS: Record<string, Tool> = {
   list_months: { method: "GET", path: "/api/months", level: "read", title: "List months", description: "The budget months that exist, with their ids.", input: {} },
   get_month: { method: "GET", path: "/api/months/:year/:month", level: "read", title: "Read a month's budget", description: "One month's budget: income lines, groups and budget items (with ids, planned and spent amounts) and totals.", input: { year, month: monthNo } },
   get_month_close: { method: "GET", path: "/api/months/:id/close", pathArgs: { id: "monthId" }, level: "read", title: "Month Wrap-Up", description: "What wrapping up a month would do (leftover money, rollovers), or how it was wrapped up.", input: { monthId: id } },
-  list_transactions: { method: "GET", path: "/api/transactions", level: "read", title: "List transactions", description: "Transactions, newest first. Filter by a date range (from/to) or a month (year + month), unassigned ones, one budget item, or search words (merchant, note, item, account, or an amount like 12.50).", input: { from: day.optional(), to: day.optional(), year: year.optional(), month: monthNo.optional(), unassigned: z.boolean().optional(), lineItemId: id.optional(), q: z.string().max(100).optional().describe("Search words"), deleted: z.boolean().optional().describe("true lists only deleted transactions") } },
+  list_transactions: { method: "GET", path: "/api/transactions", level: "read", title: "List transactions", description: "Transactions, newest first. Filter by a date range (from/to) or a month (year + month), unassigned ones, one budget item, or search words (merchant, note, item, account, or an amount like 12.50). Without a date range, month, budget item or search words it lists this month's.", input: { from: day.optional(), to: day.optional(), year: year.optional(), month: monthNo.optional(), unassigned: z.boolean().optional(), lineItemId: id.optional(), q: z.string().max(100).optional().describe("Search words"), deleted: z.boolean().optional().describe("true lists only deleted transactions") } },
   get_transaction: { method: "GET", path: "/api/transactions/:id", level: "read", title: "Read a transaction", description: "One transaction with its splits.", input: { id } },
   list_merchants: { method: "GET", path: "/api/merchants", level: "read", title: "Merchants", description: "Merchants used before, matching some text.", input: { q: z.string().max(100).optional(), limit: z.number().int().min(1).max(50).optional() } },
   suggest_category: { method: "GET", path: "/api/transactions/suggest", level: "read", title: "Suggest a budget item", description: "Which budget item a merchant's transaction would go on, from past ones.", input: { merchant: z.string().max(200), date: day, type: z.enum(["expense", "income"]).optional(), amountCents: positiveCents.optional() } },
@@ -135,7 +135,8 @@ export function buildMcpServer(app: FastifyInstance, key: McpKey): McpServer {
       note: t.note,
       checkNumber: t.checkNumber,
       plaidAccountId: t.plaidAccountId,
-      splits: t.splits.map((sp) => (sp.lineItemId ? { lineItemId: sp.lineItemId, amountCents: sp.amountCents } : { incomeItemId: sp.incomeItemId, amountCents: sp.amountCents })),
+      // A split whose budget item or income line was deleted belongs nowhere now: leave it out
+      splits: t.splits.filter((sp) => sp.lineItemId || sp.incomeItemId).map((sp) => (sp.lineItemId ? { lineItemId: sp.lineItemId, amountCents: sp.amountCents } : { incomeItemId: sp.incomeItemId, amountCents: sp.amountCents })),
     };
     for (const [k, v] of Object.entries(changes)) if (v !== undefined) body[k] = v;
     return call("PUT", path, body);
@@ -154,6 +155,12 @@ export function buildMcpServer(app: FastifyInstance, key: McpKey): McpServer {
         return encodeURIComponent(String(v));
       });
       if (name === "update_transaction") return updateTransaction(path, rest);
+      // Every transaction ever can be megabytes: with nothing to narrow it down, list this month's
+      if (name === "list_transactions" && ["from", "to", "year", "month", "lineItemId", "q"].every((k) => rest[k] === undefined || rest[k] === "")) {
+        const now = app.now();
+        rest.year = now.getFullYear();
+        rest.month = now.getMonth() + 1;
+      }
       if (tool.method === "GET") {
         const q = new URLSearchParams();
         for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));

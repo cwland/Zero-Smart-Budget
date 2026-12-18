@@ -137,4 +137,27 @@ describe("calling tools", () => {
     expect((await tool(k, "add_transaction", { date: "2026-10-05", merchant: "Costco", amountCents: 100 })).isError).toBe(false);
     expect((await tool(k, "list_months")).isError).toBe(true);
   });
+
+  it("update_transaction works on a transaction whose budget item was deleted (it's unassigned now)", async () => {
+    const tx = (await t.api("POST", "/api/transactions", { date: "2026-10-05", merchant: "Costco", amountCents: 1000, splits: [{ lineItemId: item.id, amountCents: 1000 }] })).body;
+    expect((await t.api("DELETE", `/api/items/${item.id}`)).status).toBe(204);
+    const r = await tool(await keyFor("edit"), "update_transaction", { id: tx.id, note: "check this" });
+    expect(r.isError, r.text).toBe(false);
+    const after = (await t.api("GET", `/api/transactions/${tx.id}`)).body;
+    expect(after.note).toBe("check this");
+    expect(after.splits).toEqual([]);
+  });
+
+  it("list_transactions with no filter lists this month's, not every transaction ever", async () => {
+    const k = await keyFor("edit");
+    const today = t.app.now().toISOString().slice(0, 10);
+    await t.api("POST", "/api/transactions", { date: today, merchant: "ThisMonth", amountCents: 100 });
+    await t.api("POST", "/api/transactions", { date: "2020-01-15", merchant: "LongAgo", amountCents: 100 });
+    const r = await tool(k, "list_transactions", {});
+    expect(r.isError, r.text).toBe(false);
+    expect(r.text).toContain("ThisMonth");
+    expect(r.text).not.toContain("LongAgo");
+    // a filter still reaches older ones
+    expect((await tool(k, "list_transactions", { q: "longago" })).text).toContain("LongAgo");
+  });
 });
