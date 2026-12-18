@@ -21,6 +21,8 @@ services:
     env_file: .env
     environment:
       PORT: ${API_PORT:-4000}
+      # The MCP server for AI assistants is always on 4001 inside; MCP_HOST_PORT in .env picks the port on this server
+      MCP_PORT: "4001"
       BACKUP_DIR: /app/backups
       # Scheduled emails (6am over-budget check, 8am morning emails) use this time zone; UTC if unset
       # TZ: America/New_York
@@ -30,6 +32,8 @@ services:
         condition: service_healthy
     ports:
       - "${API_PORT:-4000}:4000"
+      # The MCP server (only /mcp): the one port to publish to the internet, if an assistant in the cloud needs it
+      - "${MCP_HOST_PORT:-4001}:4001"
     volumes:
       - ./backend/src:/app/src
       - ./backend/drizzle:/app/drizzle

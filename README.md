@@ -47,7 +47,8 @@ The new migration in `backend/drizzle/` is applied next time the API starts.
 
 Every route except `/api/health` and the login routes needs one of:
 - `Authorization: Bearer <token>` (from logging in), or
-- `X-API-Key: <key>` (create keys in **Settings → API keys**)
+- `X-API-Key: <key>` (create keys in **Settings → API keys**; each key is Read only, Add transactions, Read + add
+  transactions, or Read, add and edit)
 
 Money is always in whole cents (`$10.50` = `1050`). Dates are `YYYY-MM-DD`.
 
@@ -94,6 +95,32 @@ Money is always in whole cents (`$10.50` = `1050`). Dates are `YYYY-MM-DD`.
 | GET / POST | `/api/backups` | List backups / back up now |
 | GET | `/api/backups/:name` | Download a backup |
 | POST | `/api/import?confirm=replace` | Restore from an export/backup (login only; replaces all budget data) |
+
+## MCP server for AI assistants
+
+Zero Smart Budget also runs an [MCP](https://modelcontextprotocol.io) server, so Claude and other AI assistants can
+read your budget and transactions, add transactions, and make everyday edits (put a transaction on a budget item,
+change a planned amount, add to a fund, start next month) just by asking. It has its own port, **4001**, which serves
+only `/mcp` (and `/health`): the web app and the API are not reachable there, so it is the one port you can publish to
+the internet. Leave 4000 inside your network.
+
+- `MCP_HOST_PORT` in `.env` picks the published port (default 4001); `MCP_ENABLED=false` turns the server off. Running
+  without Docker, `MCP_PORT` picks its port.
+- It uses your API keys, and the tools an assistant sees follow the key's access (Settings › API keys): **Read only**
+  sees the read tools, **Add transactions** only adding and bank sync, **Read + add transactions** both, and
+  **Read, add and edit** also the edit tools. No tool deletes anything, wraps up or reorders months, or touches
+  settings. Make a **Read, add and edit** key for an assistant that should help keep the budget up to date.
+- Send the key as `Authorization: Bearer cd_…`, `X-API-Key: cd_…`, or `?key=cd_…` on the address (for clients that
+  only take an address). The app hides `?key=` in its own logs, but your reverse proxy or tunnel may log the whole
+  address: prefer a header, or turn off query logging there.
+- **Claude (web, phone, Desktop):** add a custom connector in Claude's settings with the address
+  `https://<your MCP host>/mcp?key=cd_…`.
+- **Claude Code:** `claude mcp add --transport http zero-smart-budget https://<your MCP host>/mcp --header "X-API-Key: cd_…"`
+- **In front of it:** publish it on its own hostname through your reverse proxy or tunnel, and allow only your AI
+  provider's addresses where you can (for Claude: Anthropic's published outbound IP ranges). Refused keys go in
+  Settings › Logs (only the key's first characters). After 10 wrong keys from one address in 15 minutes, that address
+  gets 429 for the rest of the 15 minutes and one warning is logged instead of a line per try. Turning API keys off
+  in Settings also turns off the MCP server's access.
 
 ## Favorites
 
@@ -156,7 +183,7 @@ API: `GET /api/export`, `GET /api/export/transactions.csv?from=&to=`, `GET /api/
 
 Every push to `main` builds the production image on GitHub: `ghcr.io/cwland/zero-smart-budget:latest`
 (see `Dockerfile` and `.github/workflows/docker.yml`). One container serves the pages and the API on
-port 4000; it needs Postgres next to it. Database migrations run when it starts.
+port 4000 (and the MCP server for AI assistants on 4001, see above); it needs Postgres next to it. Database migrations run when it starts.
 
 The home server install lives in `~/docker/smartzerobudget` on the Docker host and is set up and
 updated by the n8n workflow **Zero Smart Budget - Deploy / Update** (app on port 4006, its own

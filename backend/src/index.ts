@@ -12,6 +12,8 @@ import { msUntilNextHour, runNotifications } from "./lib/notifications.js";
 import { logEvent } from "./lib/appLog.js";
 import { emergencyResetAuth } from "./lib/oauth.js";
 import { serveWebApp } from "./lib/webApp.js";
+import { mcpListen } from "./lib/mcpConfig.js";
+import { buildMcpApp } from "./mcp/http.js";
 
 const { db } = createDb(process.env.DATABASE_URL!);
 await runMigrations(db);
@@ -128,3 +130,15 @@ app.listen({ port, host: "0.0.0.0" }).catch((err) => {
   app.log.error(err);
   process.exit(1);
 });
+
+// The MCP server for AI assistants, on its own port (only /mcp and /health; README: MCP server for AI assistants).
+// MCP_ENABLED=false turns it off (lib/mcpConfig.ts).
+const mcpConfig = mcpListen(process.env);
+if (mcpConfig.enabled) {
+  buildMcpApp({ app, db, logger: true })
+    .then((mcp) => mcp.listen({ port: mcpConfig.port, host: "0.0.0.0" }))
+    .catch((err) => {
+      app.log.error(err);
+      process.exit(1);
+    });
+}

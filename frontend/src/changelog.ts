@@ -10,6 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.4.0",
+    date: "2026-12-17",
+    title: "Work with your budget from Claude",
+    changes: [
+      "An MCP server lets Claude and other AI assistants read your budget and transactions, add transactions, and make everyday edits like putting a transaction on a budget item or changing a planned amount. Nothing can be deleted through it.",
+      "New API key access, Read, add and edit, for an assistant that should help keep the budget up to date. Existing keys work as before.",
+      "Server owners: the MCP server has its own port (4001, set with MCP_HOST_PORT) that serves only the AI endpoint, so it's the one port to publish. Limit it to your AI provider's addresses. See the README.",
+    ],
+  },
+  {
     version: "0.3.5",
     date: "2026-12-12",
     changes: [

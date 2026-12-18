@@ -21,7 +21,7 @@ RUN npm run build
 
 # 3. What runs: production packages only
 FROM node:22-alpine
-ENV NODE_ENV=production PORT=4000 WEB_DIR=/app/web BACKUP_DIR=/app/backups
+ENV NODE_ENV=production PORT=4000 MCP_PORT=4001 WEB_DIR=/app/web BACKUP_DIR=/app/backups
 WORKDIR /app/backend
 COPY backend/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
@@ -31,7 +31,8 @@ COPY backend/assets ./assets
 COPY --from=web /src/frontend/dist /app/web
 RUN mkdir -p /app/backups && chown node:node /app/backups
 USER node
-EXPOSE 4000
+# 4000: the app and API (keep it inside your network). 4001: the MCP server for AI assistants (only /mcp)
+EXPOSE 4000 4001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -qO- http://127.0.0.1:4000/api/health >/dev/null || exit 1
 # Database migrations run automatically when the server starts
 CMD ["node", "dist/index.js"]
