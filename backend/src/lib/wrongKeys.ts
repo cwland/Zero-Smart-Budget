@@ -1,0 +1,18 @@
+// Wrong API keys per address, for the MCP port (the one port meant for the internet). After `max` wrong keys in a
+// window that starts at the first one, the address is "over" until the window ends: answer 429 and log once
+// (justOver), not a line per try, so a flood can't fill the app log. Valid keys are never limited.
+export class WrongKeyLimiter {
+  private hits = new Map<string, { start: number; count: number }>();
+  constructor(private max = 10, private windowMs = 15 * 60_000) {}
+
+  failed(ip: string, nowMs: number): { over: boolean; justOver: boolean; waitMs: number } {
+    let h = this.hits.get(ip);
+    if (!h || nowMs - h.start >= this.windowMs) {
+      h = { start: nowMs, count: 0 };
+      this.hits.set(ip, h);
+    }
+    h.count++;
+    const over = h.count > this.max;
+    return { over, justOver: over && h.count === this.max + 1, waitMs: over ? h.start + this.windowMs - nowMs : 0 };
+  }
+}

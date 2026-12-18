@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "./db/index.js";
 import { apiKeys, users } from "./db/schema.js";
 import { logEvent } from "./lib/appLog.js";
+import { findApiKey } from "./lib/apiKeyLookup.js";
 import logRoutes from "./routes/logs.js";
 import featureRoutes from "./routes/features.js";
 import updateRoutes from "./routes/updates.js";
@@ -16,9 +17,9 @@ import { isOn } from "./lib/features.js";
 import passkeyRoutes from "./routes/passkeys.js";
 import oauthRoutes from "./routes/oauth.js";
 import { backupKeyFromEnv, type BackupSecrets } from "./lib/settingsBackup.js";
-import { keyAllows, keyDenied, type KeyAccess } from "./lib/keyAccess.js";
+import { keyAllows, keyDenied } from "./lib/keyAccess.js";
 import { HttpError } from "./lib/errors.js";
-import { hashApiKey, verifyToken } from "./lib/auth.js";
+import { verifyToken } from "./lib/auth.js";
 import authRoutes from "./routes/auth.js";
 import keyRoutes from "./routes/keys.js";
 import budgetRoutes from "./routes/budget.js";
@@ -145,17 +146,14 @@ export function buildApp({ db, jwtSecret, logger = false, backupDir = defaultBac
 
     const key = req.headers["x-api-key"];
     if (typeof key === "string" && key) {
-      const [found] = await db
-        .select({ id: apiKeys.id, name: apiKeys.name, access: apiKeys.access })
-        .from(apiKeys)
-        .where(eq(apiKeys.keyHash, hashApiKey(key)));
+      const found = await findApiKey(db, key);
       if (found) {
         // Settings > API keys switched off: every key is refused (the keys are kept)
         if (!(await isOn(db, "apiKeys"))) {
           await logEvent(db, { category: "api", level: "warning", source: `API key "${found.name}"`, event: `Refused ${req.method} ${req.url.split("?")[0]}: API keys are turned off`, detail: "Turn them back on in Settings › API keys" });
           throw new HttpError(403, "API keys are turned off in Settings");
         }
-        const access = found.access as KeyAccess;
+        const access = found.access;
         const path = req.routeOptions.url ?? req.url.split("?")[0];
         if (!keyAllows(access, req.method, path)) {
           await logEvent(db, { category: "api", level: "warning", source: `API key "${found.name}"`, event: `Refused ${req.method} ${path}: not allowed for this key`, detail: keyDenied(access, req.method) });
