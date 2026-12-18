@@ -122,8 +122,10 @@ export function buildApp({ db, jwtSecret, logger = false, backupDir = defaultBac
 
   // Every /api route needs a login token or an API key, except the public ones
   app.addHook("onRequest", async (req) => {
-    const route = `${req.method} ${req.routeOptions.url ?? req.url}`;
-    if (!req.url.startsWith("/api/") || PUBLIC_ROUTES.has(route)) return;
+    // Go by the route Fastify will actually run, never the raw address: the router decodes it first,
+    // so /%61pi/export runs /api/export (a raw-address check let that through without a login)
+    const routeUrl = req.routeOptions.url;
+    if (!routeUrl || !routeUrl.startsWith("/api/") || PUBLIC_ROUTES.has(`${req.method} ${routeUrl}`)) return;
 
     const header = req.headers.authorization;
     if (header?.startsWith("Bearer ")) {
@@ -135,7 +137,7 @@ export function buildApp({ db, jwtSecret, logger = false, backupDir = defaultBac
         const session = user && user.tv === claims.tokenVersion ? await sessionForToken(db, req, header.slice(7), claims, app.now()) : null;
         if (session) {
           const role = asRole(user.role);
-          const path = req.routeOptions.url ?? req.url.split("?")[0];
+          const path = routeUrl;
           if (!roleAllows(role, req.method, path)) throw new HttpError(403, roleDenied(role));
           req.auth = { method: "token", userId: claims.userId, sessionId: session.id, role };
           await markActive(db, claims.userId, app.now().getTime()); // for the "come back" nudge
@@ -154,7 +156,7 @@ export function buildApp({ db, jwtSecret, logger = false, backupDir = defaultBac
           throw new HttpError(403, "API keys are turned off in Settings");
         }
         const access = found.access;
-        const path = req.routeOptions.url ?? req.url.split("?")[0];
+        const path = routeUrl;
         if (!keyAllows(access, req.method, path)) {
           await logEvent(db, { category: "api", level: "warning", source: `API key "${found.name}"`, event: `Refused ${req.method} ${path}: not allowed for this key`, detail: keyDenied(access, req.method) });
           throw new HttpError(403, keyDenied(access, req.method));
