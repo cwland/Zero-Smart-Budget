@@ -14,7 +14,7 @@ export async function serveWebApp(app: FastifyInstance, dir: string | undefined)
     wildcard: false,
     cacheControl: false, // set below instead
     // Hashed files (assets/…) never change; index.html is always checked again
-    setHeaders: (res, file) => res.setHeader("Cache-Control", file.includes(`${path.sep}assets${path.sep}`) ? "public, max-age=31536000, immutable" : "no-cache"),
+    setHeaders: (reply, file) => reply.header("Cache-Control", file.includes(`${path.sep}assets${path.sep}`) ? "public, max-age=31536000, immutable" : "no-cache"),
   });
   // Any other page address is the app itself (it reads the rest from the # part of the address)
   app.setNotFoundHandler((req, reply) => {
