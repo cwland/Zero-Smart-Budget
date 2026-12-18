@@ -10,6 +10,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.4.1",
+    date: "2026-12-18",
+    title: "Security fixes",
+    changes: [
+      "Fixed a serious bug: a specially written web address could skip the sign-in check and read budget data. Please update.",
+      "An invite link can now only ever create one account, even if it's used twice at the same moment.",
+      "Extra browser protections: the app can't be shown inside another website, and sign-in links aren't passed on to other sites.",
+      "Updated the libraries that serve the app and send email, which had security fixes of their own.",
+    ],
+  },
+  {
     version: "0.4.0",
     date: "2026-12-17",
     title: "Work with your budget from Claude",
