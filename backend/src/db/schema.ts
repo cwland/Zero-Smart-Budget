@@ -89,7 +89,7 @@ export const apiKeys = pgTable("api_keys", {
   name: text("name").notNull(),
   prefix: text("prefix").notNull(), // first characters, shown in the UI to identify the key
   keyHash: text("key_hash").notNull().unique(),
-  // What the key may do: "read", "add" (add transactions) or "read_add" (see lib/keyAccess.ts)
+  // What the key may do: "read", "add" (add transactions), "read_add" or "edit" (see lib/keyAccess.ts)
   access: text("access").notNull().default("read_add"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),

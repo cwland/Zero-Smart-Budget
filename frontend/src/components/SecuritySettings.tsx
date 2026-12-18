@@ -13,12 +13,13 @@ interface ApiKey {
   lastUsedAt: string | null;
 }
 
-type KeyAccess = "read" | "add" | "read_add";
+type KeyAccess = "read" | "add" | "read_add" | "edit";
 // What a key may do (the server enforces the same list; see backend lib/keyAccess.ts)
 const ACCESS: { value: KeyAccess; label: string; text: string }[] = [
   { value: "read", label: "Read only", text: "See budgets, transactions, funds, goals and accounts" },
   { value: "add", label: "Add transactions", text: "Add new transactions and start a bank sync, but can't see anything" },
   { value: "read_add", label: "Read + add transactions", text: "Both of the above" },
+  { value: "edit", label: "Read, add and edit", text: "Also change transactions and the budget plan (for AI assistants). Never deletes or changes settings" },
 ];
 const accessLabel = (a: KeyAccess) => ACCESS.find((x) => x.value === a)?.label ?? a;
 
@@ -211,7 +212,7 @@ export function ApiKeys() {
   return (
     <Card title="API keys">
       <p className="text-subtle">
-        Let other apps (n8n, Home Assistant, scripts) read your budget or add transactions. Give each app its own key, with only the access it needs, so you can change or revoke it separately. No key can change your plan, funds or settings.
+        Let other apps (n8n, Home Assistant, scripts, AI assistants) read your budget, add transactions or make everyday edits. Give each app its own key, with only the access it needs, so you can change or revoke it separately. No key can delete anything or change your settings.
       </p>
 
       <form onSubmit={create} className="mt-4 flex flex-wrap items-end gap-3">
