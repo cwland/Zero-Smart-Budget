@@ -28,7 +28,8 @@ function keyFrom(req: FastifyRequest): string | null {
   const x = req.headers["x-api-key"];
   if (typeof x === "string" && x.trim()) return x.trim();
   const auth = req.headers.authorization;
-  if (auth?.startsWith("Bearer ")) return auth.slice(7).trim() || null;
+  const bearer = auth ? /^bearer\s+(.+)$/i.exec(auth.trim()) : null; // the scheme is case-insensitive (RFC 7235)
+  if (bearer) return bearer[1].trim() || null;
   const q = (req.query as Record<string, unknown>).key;
   return typeof q === "string" && q.trim() ? q.trim() : null;
 }

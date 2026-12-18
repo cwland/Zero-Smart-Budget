@@ -6,6 +6,8 @@ export class WrongKeyLimiter {
   constructor(private max = 10, private windowMs = 15 * 60_000) {}
 
   failed(ip: string, nowMs: number): { over: boolean; justOver: boolean; waitMs: number } {
+    // Forget addresses whose window has passed, so many addresses can't grow memory without end
+    if (this.hits.size >= 1000) for (const [k, v] of this.hits) if (nowMs - v.start >= this.windowMs) this.hits.delete(k);
     let h = this.hits.get(ip);
     if (!h || nowMs - h.start >= this.windowMs) {
       h = { start: nowMs, count: 0 };
@@ -14,5 +16,10 @@ export class WrongKeyLimiter {
     h.count++;
     const over = h.count > this.max;
     return { over, justOver: over && h.count === this.max + 1, waitMs: over ? h.start + this.windowMs - nowMs : 0 };
+  }
+
+  /** How many addresses are remembered (tests) */
+  size(): number {
+    return this.hits.size;
   }
 }

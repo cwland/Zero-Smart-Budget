@@ -165,11 +165,23 @@ export default async function userRoutes(app: FastifyInstance) {
     }
     const [taken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.username}) = ${body.username.toLowerCase()}`);
     if (taken) throw new HttpError(409, "That username is taken");
-    const [user] = await db
-      .insert(users)
-      .values({ username: body.username, displayName: inv.name, email: body.email ?? inv.email, passwordHash: await hashPassword(body.password), role: inv.role })
-      .returning();
-    await db.update(invites).set({ acceptedAt: app.now(), userId: user.id }).where(eq(invites.id, inv.id));
+    const passwordHash = await hashPassword(body.password);
+    // Claim the invite and make the account together: an invite used twice at once makes one account
+    const user = await db.transaction(async (tx) => {
+      const [claimed] = await tx
+        .update(invites)
+        .set({ acceptedAt: app.now() })
+        .where(and(eq(invites.id, inv.id), isNull(invites.acceptedAt)))
+        .returning({ id: invites.id });
+      if (!claimed) return null;
+      const [u] = await tx
+        .insert(users)
+        .values({ username: body.username, displayName: inv.name, email: body.email ?? inv.email, passwordHash, role: inv.role })
+        .returning();
+      await tx.update(invites).set({ userId: u.id }).where(eq(invites.id, inv.id));
+      return u;
+    });
+    if (!user) throw new HttpError(400, "This invite link is invalid or has expired. Ask for a new one.");
     clearFailures(req);
     const { token, session } = await startSession(db, app.jwtSecret, req, user, "invite", app.now());
     await logSignIn(db, req, { username: user.username, success: true, reason: "Joined with an invite", sessionId: session.id });

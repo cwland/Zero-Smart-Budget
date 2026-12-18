@@ -120,6 +120,15 @@ export function buildApp({ db, jwtSecret, logger = false, backupDir = defaultBac
   app.decorate("now", now);
   app.decorate("updates", new UpdateService(db, updateRepo, githubToken, updateFetch, now));
 
+  // Every response: never shown inside another site's frame, no content-type guessing, and no
+  // referrer (sign-in, reset and invite links carry one-time tokens)
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Content-Security-Policy", "frame-ancestors 'none'");
+    reply.header("Referrer-Policy", "no-referrer");
+  });
+
   // Every /api route needs a login token or an API key, except the public ones
   app.addHook("onRequest", async (req) => {
     // Go by the route Fastify will actually run, never the raw address: the router decodes it first,
